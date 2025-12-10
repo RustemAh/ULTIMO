@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <title>Lo último</title>
+  <title>Lo último – Widget</title>
   <style>
     body {
       margin: 0;
@@ -87,18 +87,6 @@
       text-decoration: underline;
     }
 
-    .lo-ultimo-widget-right .urgente {
-      display: inline-block;
-      font-size: 10px;
-      font-weight: bold;
-      color: #fff;
-      background: #F29202;
-      padding: 2px 6px;
-      border-radius: 3px;
-      margin-bottom: 3px;
-      text-transform: uppercase;
-    }
-
     .lo-ultimo-widget-empty {
       font-size: 12px;
       color: #666;
@@ -113,56 +101,64 @@
   </div>
 
   <script>
-    // 👇 CAMBIA ESTO por el dominio de tu sitio WordPress
-    // Ejemplo: 'https://elepicentrochile.com'
-    const WP_SITE = 'https://elepicentrochile.com';
+    // Página de la que vamos a "raspar" los datos
+    const LO_ULTIMO_URL = 'https://www.epicentrochile.com/lo-ultimo/';
 
-    const url = WP_SITE + '/wp-json/wp/v2/posts?per_page=5&_fields=link,title.rendered,date';
+    // Intenta extraer pares (hora, título, link) desde el HTML de /lo-ultimo/
+    function extraerNoticiasDesdeHtml(html) {
+      const resultados = [];
 
-    function formatearHora(fechaISO) {
-      const d = new Date(fechaISO);
-      let h = d.getHours();
-      let m = d.getMinutes();
-      const hh = (h < 10 ? '0' : '') + h;
-      const mm = (m < 10 ? '0' : '') + m;
-      return hh + ':' + mm;
+      // Buscamos patrones tipo: "10:15 HORAS" ... <h2><a href="...">Título</a></h2>
+      const regex = /(\d{1,2}:\d{2})\s*HORAS[\s\S]*?<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>\s*<\/h2>/gi;
+
+      let match;
+      while ((match = regex.exec(html)) !== null && resultados.length < 5) {
+        const hora = match[1].trim();
+        const link = match[2].trim();
+        // limpiamos el título de posibles tags HTML
+        let titulo = match[3].trim();
+        titulo = titulo.replace(/<[^>]+>/g, '').trim();
+
+        resultados.push({ hora, link, titulo });
+      }
+
+      return resultados;
     }
 
-    fetch(url)
+    fetch(LO_ULTIMO_URL)
       .then(response => {
-        if (!response.ok) throw new Error('Error al cargar noticias');
-        return response.json();
+        if (!response.ok) throw new Error('Error HTTP: ' + response.status);
+        return response.text();
       })
-      .then(posts => {
+      .then(html => {
         const list = document.getElementById('lo-ultimo-list');
         list.innerHTML = '';
 
-        if (!posts || posts.length === 0) {
-          list.innerHTML = '<li class="lo-ultimo-widget-empty">No hay noticias.</li>';
+        const noticias = extraerNoticiasDesdeHtml(html);
+
+        if (!noticias || noticias.length === 0) {
+          list.innerHTML = '<li class="lo-ultimo-widget-empty">No se pudieron leer las noticias.</li>';
           return;
         }
 
-        posts.forEach(post => {
-          const hora = formatearHora(post.date);
+        noticias.forEach(n => {
           const li = document.createElement('li');
           li.className = 'lo-ultimo-widget-item';
-
           li.innerHTML = `
             <div class="lo-ultimo-widget-left">
-              <span class="hora-num">${hora}</span>
+              <span class="hora-num">${n.hora}</span>
               <span class="hora-label">HORAS</span>
               <div class="linea"></div>
               <span class="punto"></span>
             </div>
             <div class="lo-ultimo-widget-right">
               <h2 class="titulo">
-                <a href="${post.link}" target="_blank" rel="noopener noreferrer">
-                  ${post.title.rendered}
+                <a href="${n.link}" target="_blank" rel="noopener noreferrer">
+                  ${n.titulo}
                 </a>
               </h2>
             </div>
           `;
-
           list.appendChild(li);
         });
       })
@@ -174,4 +170,3 @@
   </script>
 </body>
 </html>
-
